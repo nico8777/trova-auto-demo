@@ -132,8 +132,8 @@ a{color:var(--accent);text-decoration:none}
     <div class="card">
       <div class="mock">
         <div>
-          <strong>Anteprima</strong><br>
-          <small>Inserisci qui uno screenshot reale dell’app.</small>
+          <strong id="previewTitle">Anteprima interattiva</strong><br>
+          <small id="previewHint">Prova a salvare un punto sulla mappa simulata.</small>
         </div>
       </div>
     </div>
@@ -168,13 +168,13 @@ a{color:var(--accent);text-decoration:none}
       </div>
 
       <div class="panel">
-        <h3>Dettagli selezionati</h3>
+        <h3 id="detailsTitle">Dettagli selezionati</h3>
         <div id="currentMeta" class="meta">Nessuna posizione selezionata</div>
       </div>
     </div>
   </section>
 
-  <section class="footer">
+  <section class="footer" id="demoFooter">
     Demo statica – nessuna posizione reale. © Trova Auto
   </section>
 </main>
@@ -225,11 +225,54 @@ const STR = {
 const $ = s=>document.querySelector(s);
 const $$ = s=>document.querySelectorAll(s);
 
+const UI = {
+  it: {
+    tryDemo: 'Prova la demo', download: 'Scarica su Google Play', preview: 'Anteprima interattiva',
+    hint: 'Prova a salvare un punto sulla mappa simulata.', save: 'Salva qui',
+    random: 'Aggiungi posizione casuale', clear: 'Svuota', walk: 'A piedi', drive: 'In auto',
+    map: 'Mappa demo', mode: 'Modalità percorso', language: 'Lingua',
+    legend: 'Clicca sulla mappa per piazzare il segnaposto. Le coordinate sono simulate.',
+    detailsTitle: 'Dettagli selezionati', footer: 'Demo statica con posizioni simulate. © Trova Auto',
+    pro: 'Pro attivo: salvataggi illimitati', limitReached: 'Limite versione base: 3 salvataggi. Attiva “Simula Pro” per averne di più.',
+    copied: 'Coordinate copiate negli appunti', shareFallback: 'Condivisione non supportata. Testo copiato.',
+    savedSpot: 'Posizione salvata', empty: 'Nessun salvataggio al momento', details: 'Dettagli',
+    share: 'Condividi', copy: 'Copia coordinate', remove: 'Elimina', selected: 'Selezionato',
+    confirmClear: 'Svuotare tutti i salvataggi?'
+  },
+  en: {
+    tryDemo: 'Try the demo', download: 'Get it on Google Play', preview: 'Interactive preview',
+    hint: 'Try saving a spot on the simulated map.', save: 'Save here', random: 'Pick a random spot',
+    clear: 'Clear all', walk: 'Walking', drive: 'Driving', map: 'Demo map', mode: 'Travel mode', language: 'Language',
+    legend: 'Click the map to place the marker. Coordinates are simulated.',
+    detailsTitle: 'Selected spot', footer: 'Static demo with simulated locations. © Trova Auto',
+    pro: 'Pro simulation: unlimited saved spots', limitReached: 'The base version lets you save three spots. Enable “Simulate Pro” to save more.',
+    copied: 'Coordinates copied to the clipboard', shareFallback: 'Sharing is unavailable. The text was copied.',
+    savedSpot: 'Saved spot', empty: 'No saved spots yet', details: 'Details', share: 'Share',
+    copy: 'Copy coordinates', remove: 'Delete', selected: 'Selected', confirmClear: 'Clear all saved spots?'
+  },
+  de: {
+    tryDemo: 'Demo ausprobieren', download: 'Bei Google Play herunterladen', preview: 'Interaktive Vorschau',
+    hint: 'Speichere einen Punkt auf der simulierten Karte.', save: 'Hier speichern', random: 'Zufälligen Punkt wählen',
+    clear: 'Alles löschen', walk: 'Zu Fuß', drive: 'Mit dem Auto', map: 'Demokarte',
+    mode: 'Fortbewegungsart', language: 'Sprache',
+    legend: 'Klicke auf die Karte, um die Markierung zu setzen. Die Koordinaten sind simuliert.',
+    detailsTitle: 'Ausgewählter Ort', footer: 'Statische Demo mit simulierten Standorten. © Trova Auto',
+    pro: 'Pro-Simulation: unbegrenzt viele Speicherungen', limitReached: 'Die Basisversion speichert bis zu drei Orte. Aktiviere „Pro simulieren“, um weitere zu speichern.',
+    copied: 'Koordinaten in die Zwischenablage kopiert', shareFallback: 'Teilen ist nicht verfügbar. Der Text wurde kopiert.',
+    savedSpot: 'Gespeicherter Ort', empty: 'Noch keine gespeicherten Orte', details: 'Details',
+    share: 'Teilen', copy: 'Koordinaten kopieren', remove: 'Löschen', selected: 'Ausgewählt',
+    confirmClear: 'Alle gespeicherten Orte löschen?'
+  }
+};
+
 /* ==============================
    Stato demo
 ================================*/
+const requestedLanguage = new URLSearchParams(location.search).get('lang');
+const storedLanguage = localStorage.getItem('demo_lang');
 const state = {
-  lang: localStorage.getItem('demo_lang') || 'it',
+  lang: Object.hasOwn(STR, requestedLanguage) ? requestedLanguage :
+    (Object.hasOwn(STR, storedLanguage) ? storedLanguage : 'it'),
   isPro: localStorage.getItem('demo_isPro') === '1',
   points: JSON.parse(localStorage.getItem('demo_points')||'[]'), // {id,x,y,lat,lng,ts}
   current: null, // id
@@ -243,6 +286,8 @@ const MAX_BASE = 3;
 ================================*/
 function applyLang(){
   const L = STR[state.lang] || STR.it;
+  const text = UI[state.lang];
+  document.documentElement.lang = state.lang;
   $('#t_title').textContent = L.title;
   $('#t_sub').textContent = L.sub;
   $('#t_badgeSave').textContent = L.badgeSave;
@@ -250,14 +295,31 @@ function applyLang(){
   $('#t_badgeLang').textContent = L.badgeLang;
   $('#t_badgeShare').textContent = L.badgeShare;
   $('#t_saved').textContent = L.saved;
-  $('#t_limit').textContent = state.isPro ? 'Pro attivo: salvataggi illimitati' : L.limit;
+  $('#t_limit').textContent = state.isPro ? text.pro : L.limit;
   $('#lblSimulaPro').textContent = L.simPro;
-  $('#currentMeta').textContent = L.none;
+  const labels = {
+    btnScrollDemo: text.tryDemo, btnFakeDownload: text.download, previewTitle: text.preview,
+    previewHint: text.hint, btnSaveHere: text.save, btnAddRandom: text.random, btnClear: text.clear,
+    legend: text.legend, detailsTitle: text.detailsTitle, demoFooter: text.footer
+  };
+  for (const [id, label] of Object.entries(labels)) document.getElementById(id).textContent = label;
+  $('#btnFakeDownload').href = `https://play.google.com/store/apps/details?id=it.trovaauto&hl=${state.lang}`;
+  $('#langSelect').setAttribute('aria-label', text.language);
+  $('#modeSelect').setAttribute('aria-label', text.mode);
+  $('#map').setAttribute('aria-label', text.map);
+  $('#modeSelect [value="walk"]').textContent = text.walk;
+  $('#modeSelect [value="drive"]').textContent = text.drive;
+  updateCurrentMeta();
   localStorage.setItem('demo_lang', state.lang);
 }
 $('#langSelect').value = state.lang;
 $('#langSelect').addEventListener('change', e=>{
   state.lang = e.target.value;
+  const url = new URL(location.href);
+  if (url.searchParams.has('lang')) {
+    url.searchParams.set('lang', state.lang);
+    history.replaceState(null, '', url);
+  }
   applyLang(); renderList();
 });
 
@@ -326,7 +388,7 @@ function addRandom(){
 function saveHere(){
   const {lat,lng} = mapToLatLng(marker.x, marker.y);
   if(!state.isPro && state.points.length >= MAX_BASE){
-    alert('Limite versione base: 3 salvataggi. Attiva "Simula Pro" per illimitati.');
+    alert(UI[state.lang].limitReached);
     return;
   }
   const id = Date.now();
@@ -343,16 +405,16 @@ function removePoint(id){
 
 function copyCoords(p){
   const txt = `${p.lat}, ${p.lng}`;
-  navigator.clipboard.writeText(txt).then(()=> alert('Coordinate copiate negli appunti'));
+  navigator.clipboard.writeText(txt).then(()=> alert(UI[state.lang].copied));
 }
 
 function sharePoint(p){
-  const txt = `Posizione salvata: ${p.lat}, ${p.lng}`;
+  const txt = `${UI[state.lang].savedSpot}: ${p.lat}, ${p.lng}`;
   if(navigator.share){
     navigator.share({title:'Trova Auto', text:txt})
       .catch(()=>navigator.clipboard.writeText(txt));
   }else{
-    navigator.clipboard.writeText(txt).then(()=> alert('Condivisione non supportata. Testo copiato.'));
+    navigator.clipboard.writeText(txt).then(()=> alert(UI[state.lang].shareFallback));
   }
 }
 
@@ -363,7 +425,7 @@ function detailsText(p){
   // scala finta: 1px ~ 1.5m
   const meters = d*1.5;
   const km = meters/1000;
-  const mode = state.mode==='drive' ? 'In auto' : 'A piedi';
+  const mode = UI[state.lang][state.mode === 'drive' ? 'drive' : 'walk'];
   const speed = state.mode==='drive' ? 35 : 4.5; // km/h
   const minutes = Math.max(1, Math.round((km/speed)*60));
   return `${mode} • ${meters<1000 ? meters.toFixed(0)+' m' : km.toFixed(2)+' km'} • ~ ${minutes} min`;
@@ -371,9 +433,10 @@ function detailsText(p){
 
 function renderList(){
   const el = $('#list');
+  const text = UI[state.lang];
   el.innerHTML = '';
   if(state.points.length===0){
-    el.innerHTML = `<div class="meta">Nessun salvataggio al momento</div>`;
+    el.innerHTML = `<div class="meta">${text.empty}</div>`;
     updateCurrentMeta();
     drawGrid();
     return;
@@ -381,7 +444,7 @@ function renderList(){
   for(const p of state.points){
     const it = document.createElement('div');
     it.className='item';
-    const time = new Date(p.ts).toLocaleString();
+    const time = new Date(p.ts).toLocaleString(state.lang);
     it.innerHTML = `
       <h4>Lat ${p.lat} • Lng ${p.lng}</h4>
       <div class="chips">
@@ -389,10 +452,10 @@ function renderList(){
         <span class="chip">${detailsText(p)}</span>
       </div>
       <div class="row">
-        <button class="btn-sm primary">Dettagli</button>
-        <button class="btn-sm ghost">Condividi</button>
-        <button class="btn-sm">Copia coordinate</button>
-        <button class="btn-sm danger">Elimina</button>
+        <button class="btn-sm primary">${text.details}</button>
+        <button class="btn-sm ghost">${text.share}</button>
+        <button class="btn-sm">${text.copy}</button>
+        <button class="btn-sm danger">${text.remove}</button>
       </div>
     `;
     const [bDet,bShare,bCopy,bDel] = it.querySelectorAll('button');
@@ -417,7 +480,7 @@ function updateCurrentMeta(){
   }
   const p = state.points.find(x=>x.id===state.current);
   if(!p){ $('#currentMeta').textContent = `${L.none}`; return; }
-  $('#currentMeta').textContent = `Selezionato → ${p.lat}, ${p.lng} (${detailsText(p)})`;
+  $('#currentMeta').textContent = `${UI[state.lang].selected} → ${p.lat}, ${p.lng} (${detailsText(p)})`;
 }
 
 /* ==============================
@@ -436,7 +499,7 @@ $('#btnScrollDemo').addEventListener('click', ()=> {
 $('#btnSaveHere').addEventListener('click', saveHere);
 $('#btnAddRandom').addEventListener('click', addRandom);
 $('#btnClear').addEventListener('click', ()=>{
-  if(confirm('Svuotare tutti i salvataggi?')){ state.points=[]; state.current=null; persist(); renderList(); }
+  if(confirm(UI[state.lang].confirmClear)){ state.points=[]; state.current=null; persist(); renderList(); }
 });
 $('#proToggle').checked = state.isPro;
 $('#proToggle').addEventListener('change', e=>{
